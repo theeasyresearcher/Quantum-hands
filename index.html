@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<!-- Permissions Policy header via meta tag (works for some browsers) -->
+<meta http-equiv="Permissions-Policy" content="camera=*, microphone=*"/>
+<title>Quantum Hands — Schrödinger's Student</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:'Space Mono',monospace;touch-action:none;}
+
+#permOverlay{
+  position:fixed;inset:0;
+  background:linear-gradient(135deg,#06060f 0%,#0d0820 50%,#06060f 100%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;z-index:100;padding:24px;
+}
+.perm-icon{
+  width:72px;height:72px;border:2px solid rgba(123,47,255,0.6);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  animation:ringPulse 2s ease-in-out infinite;
+}
+@keyframes ringPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(123,47,255,0.4),0 0 20px rgba(123,47,255,0.2);}
+  50%{box-shadow:0 0 0 16px rgba(123,47,255,0),0 0 40px rgba(123,47,255,0.4);}
+}
+.perm-title{font-size:14px;font-weight:700;color:#fff;letter-spacing:3px;text-align:center;}
+.perm-sub{font-size:10px;color:rgba(255,255,255,0.4);letter-spacing:1.5px;text-align:center;line-height:2;max-width:320px;}
+.perm-btn{
+  background:linear-gradient(135deg,#7b2fff,#4a90d9);border:none;color:#fff;
+  font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:3px;
+  padding:14px 36px;border-radius:4px;cursor:pointer;
+  box-shadow:0 0 30px rgba(123,47,255,0.5);transition:all 0.2s;min-width:240px;
+}
+.perm-btn:hover{transform:scale(1.04);box-shadow:0 0 50px rgba(123,47,255,0.7);}
+.perm-btn:active{transform:scale(0.97);}
+.perm-err{
+  font-size:9px;color:#ffaa88;letter-spacing:1px;text-align:center;
+  display:none;max-width:300px;line-height:2;
+  border:1px solid rgba(255,150,100,0.3);padding:12px 16px;border-radius:4px;
+  background:rgba(255,100,50,0.05);
+}
+.open-btn{
+  background:transparent;border:1px solid rgba(123,47,255,0.5);color:rgba(123,47,255,0.8);
+  font-family:'Space Mono',monospace;font-size:9px;letter-spacing:2px;
+  padding:10px 24px;border-radius:4px;cursor:pointer;transition:all 0.2s;
+  display:none;
+}
+.open-btn:hover{border-color:rgba(123,47,255,0.9);color:#fff;background:rgba(123,47,255,0.15);}
+
+#stage{position:fixed;inset:0;display:none;}
+#video{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;}
+#bgCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+#mainCanvas{position:absolute;inset:0;width:100%;height:100%;}
+#hud{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;color:rgba(255,255,255,0.12);white-space:nowrap;pointer-events:none;}
+#fpsBadge{position:absolute;top:12px;right:14px;font-size:8px;color:rgba(255,255,255,0.12);letter-spacing:1px;pointer-events:none;}
+#handsBadge{position:absolute;top:12px;left:14px;font-size:8px;color:rgba(123,47,255,0.4);letter-spacing:2px;pointer-events:none;}
+#iframeWarning{
+  position:absolute;bottom:40px;left:50%;transform:translateX(-50%);
+  font-size:8px;color:rgba(255,200,100,0.4);letter-spacing:1px;
+  text-align:center;pointer-events:none;white-space:nowrap;display:none;
+}
+</style>
+</head>
+<body>
+
+<div id="permOverlay">
+  <div class="perm-icon">
+    <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+      <path d="M4 10h20l4 4v10H4V10z" stroke="#7b2fff" stroke-width="1.5" stroke-linejoin="round" fill="rgba(123,47,255,0.1)"/>
+      <circle cx="27" cy="10" r="4" stroke="#4a90d9" stroke-width="1.5" fill="rgba(74,144,217,0.15)"/>
+      <line x1="27" y1="6" x2="27" y2="14" stroke="#4a90d9" stroke-width="1"/>
+      <line x1="23" y1="10" x2="31" y2="10" stroke="#4a90d9" stroke-width="1"/>
+    </svg>
+  </div>
+  <div class="perm-title">QUANTUM HANDS</div>
+  <div class="perm-sub">
+    Camera used locally only.<br/>
+    Nothing is recorded or uploaded.<br/>
+    Your body will not appear on screen.
+  </div>
+  <button class="perm-btn" id="permBtn" onclick="requestCamera()">
+    ⬡ &nbsp;ENABLE CAMERA
+  </button>
+  <div class="perm-err" id="permErr"></div>
+  <button class="open-btn" id="openBtn" onclick="openDirect()">
+    ↗ OPEN IN NEW TAB (if camera is blocked here)
+  </button>
+  <div class="perm-sub" style="font-size:8px;opacity:0.25;margin-top:4px;">
+    Schrödinger's Student · Learning exists in all states
+  </div>
+</div>
+
+<div id="stage">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="mainCanvas"></canvas>
+  <div id="hud">raise your hands · pluck strings · dance in the quantum world</div>
+  <div id="fpsBadge"></div>
+  <div id="handsBadge">0 hands</div>
+  <div id="iframeWarning"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js"></script>
+<script>
+'use strict';
+
+/* ─── detect if inside iframe ─── */
+const inIframe = window !== window.top;
+const pageURL  = window.location.href;
+
+/* Show "open in new tab" button after a short delay if in iframe */
+if(inIframe){
+  setTimeout(()=>{
+    document.getElementById('openBtn').style.display='block';
+  }, 1200);
+}
+
+function openDirect(){
+  window.open(pageURL, '_blank');
+}
+
+/* ─── globals ─── */
+const video      = document.getElementById('video');
+const bgCanvas   = document.getElementById('bgCanvas');
+const mainCanvas = document.getElementById('mainCanvas');
+const bgCtx      = bgCanvas.getContext('2d');
+const ctx        = mainCanvas.getContext('2d');
+const permErr    = document.getElementById('permErr');
+const fpsBadge   = document.getElementById('fpsBadge');
+const handsBadge = document.getElementById('handsBadge');
+const stage      = document.getElementById('stage');
+const iframeWarn = document.getElementById('iframeWarning');
+
+let W = window.innerWidth, H = window.innerHeight;
+let audioCtx = null;
+
+function resize(){
+  W=window.innerWidth; H=window.innerHeight;
+  bgCanvas.width=mainCanvas.width=W;
+  bgCanvas.height=mainCanvas.height=H;
+  rebuildStrings();
+  initBg();
+}
+window.addEventListener('resize',resize);
+
+/* ══════════════════════════════════
+   CAMERA — with iframe-aware error
+══════════════════════════════════ */
+async function requestCamera(){
+  initAudio();
+  const btn=document.getElementById('permBtn');
+  btn.textContent='⬡  CONNECTING…'; btn.style.opacity='0.7';
+  permErr.style.display='none';
+
+  /* Check if browser even supports getUserMedia */
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    showErr(
+      'Camera API not available.<br/>'+
+      (inIframe
+        ? 'You are inside an embedded frame.<br/>Click <b>OPEN IN NEW TAB</b> below to use the camera.'
+        : 'Try Chrome or Edge browser.'),
+      true
+    );
+    return;
+  }
+
+  try{
+    const constraints={
+      video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},
+      audio:false
+    };
+    const stream=await navigator.mediaDevices.getUserMedia(constraints);
+    video.srcObject=stream;
+    await new Promise(res=>{ video.onloadedmetadata=()=>{ video.play(); res(); }; });
+
+    const ol=document.getElementById('permOverlay');
+    ol.style.transition='opacity 0.6s'; ol.style.opacity='0';
+    setTimeout(()=>{ ol.style.display='none'; stage.style.display='block'; },600);
+
+    if(inIframe){
+      iframeWarn.style.display='block';
+      iframeWarn.textContent='running inside embedded frame · camera active';
+    }
+
+    resize();
+    startHandTracking();
+    requestAnimationFrame(mainLoop);
+
+  } catch(e){
+    btn.textContent='⬡  ENABLE CAMERA'; btn.style.opacity='1';
+
+    if(e.name==='NotAllowedError'){
+      if(inIframe){
+        showErr(
+          'Camera blocked by iframe security.<br/>'+
+          'Click <b>OPEN IN NEW TAB</b> below — the full experience<br/>'+
+          'will open directly and camera will work.',
+          true
+        );
+      } else {
+        showErr(
+          'Camera permission denied.<br/>'+
+          'Click the camera icon in your browser address bar,<br/>'+
+          'set to <b>Allow</b>, then refresh this page.',
+          false
+        );
+      }
+    } else if(e.name==='NotFoundError'){
+      showErr('No camera found on this device.',false);
+    } else if(e.name==='NotReadableError'){
+      showErr('Camera is in use by another app.<br/>Close other apps and try again.',false);
+    } else {
+      showErr('Error: '+e.message+'<br/>Try refreshing the page.',true);
+    }
+  }
+}
+
+function showErr(msg, showOpenBtn){
+  permErr.innerHTML=msg; permErr.style.display='block';
+  if(showOpenBtn) document.getElementById('openBtn').style.display='block';
+}
+
+/* ══════════════════════════════════
+   AUDIO ENGINE
+══════════════════════════════════ */
+const STRING_FREQS=[261.63,293.66,329.63,392.00,440.00,523.25,587.33,659.25];
+const STRING_WAVES=['sine','triangle','sine','sawtooth','triangle','sine','triangle','sawtooth'];
+const pluckCooldown=new Array(8).fill(0);
+const PLUCK_CD=120;
+
+function initAudio(){
+  if(audioCtx) return;
+  try{ audioCtx=new(window.AudioContext||window.webkitAudioContext)(); } catch(e){}
+}
+
+function pluckString(i,velocity){
+  if(!audioCtx||audioCtx.state==='suspended') return;
+  if(Date.now()-pluckCooldown[i]<PLUCK_CD) return;
+  pluckCooldown[i]=Date.now();
+  const freq=STRING_FREQS[i], vol=Math.min(1,0.15+velocity*0.025), now=audioCtx.currentTime;
+  const osc=audioCtx.createOscillator(); osc.type=STRING_WAVES[i];
+  osc.frequency.setValueAtTime(freq,now);
+  osc.frequency.linearRampToValueAtTime(freq*1.015,now+0.015);
+  osc.frequency.exponentialRampToValueAtTime(freq,now+0.12);
+  const gain=audioCtx.createGain();
+  gain.gain.setValueAtTime(0,now);
+  gain.gain.linearRampToValueAtTime(vol,now+0.008);
+  gain.gain.exponentialRampToValueAtTime(0.001,now+1.2);
+  const osc2=audioCtx.createOscillator(); osc2.type='sine';
+  osc2.frequency.setValueAtTime(freq*2,now);
+  const gain2=audioCtx.createGain();
+  gain2.gain.setValueAtTime(0,now);
+  gain2.gain.linearRampToValueAtTime(vol*0.25,now+0.008);
+  gain2.gain.exponentialRampToValueAtTime(0.001,now+0.5);
+  const delay=audioCtx.createDelay(0.5); delay.delayTime.value=0.08;
+  const feedback=audioCtx.createGain(); feedback.gain.value=0.25;
+  const delayGain=audioCtx.createGain(); delayGain.gain.value=0.18;
+  osc.connect(gain); osc2.connect(gain2);
+  gain.connect(audioCtx.destination); gain2.connect(audioCtx.destination);
+  gain.connect(delayGain); delayGain.connect(delay);
+  delay.connect(feedback); feedback.connect(delay);
+  delay.connect(audioCtx.destination);
+  osc.start(now); osc.stop(now+1.5);
+  osc2.start(now); osc2.stop(now+0.8);
+}
+
+/* ══════════════════════════════════
+   QUANTUM BACKGROUND
+══════════════════════════════════ */
+let bgParticles=[],bgOrbs=[],bgWaves=[],bgT=0;
+
+function initBg(){
+  bgParticles=[];
+  for(let i=0;i<140;i++) bgParticles.push({
+    x:Math.random()*W,y:Math.random()*H,
+    vx:(Math.random()-0.5)*0.28,vy:(Math.random()-0.5)*0.28,
+    r:Math.random()*1.8+0.4,alpha:Math.random()*0.35+0.05,
+    hue:220+Math.random()*80,phase:Math.random()*Math.PI*2,
+  });
+  bgOrbs=[];
+  for(let i=0;i<6;i++) bgOrbs.push({
+    cx:Math.random()*W,cy:Math.random()*H,
+    rx:70+Math.random()*140,ry:25+Math.random()*70,
+    angle:Math.random()*Math.PI*2,speed:(Math.random()-0.5)*0.009,
+    tilt:Math.random()*Math.PI,alpha:0.07+Math.random()*0.05,hue:210+Math.random()*90,
+  });
+  bgWaves=[];
+  for(let i=0;i<7;i++) bgWaves.push({
+    y:H*0.08+i*(H*0.13),amp:18+Math.random()*32,
+    freq:0.005+Math.random()*0.005,phase:Math.random()*Math.PI*2,
+    speed:0.010+Math.random()*0.012,hue:200+i*18,alpha:0.05+Math.random()*0.04,
+  });
+}
+
+function drawBg(){
+  bgCtx.clearRect(0,0,W,H);
+  const g=bgCtx.createRadialGradient(W*.5,H*.5,0,W*.5,H*.5,Math.max(W,H)*.85);
+  g.addColorStop(0,'#0d0820');g.addColorStop(.5,'#06060f');g.addColorStop(1,'#020208');
+  bgCtx.fillStyle=g;bgCtx.fillRect(0,0,W,H);
+  bgT+=0.016;
+  bgWaves.forEach(w=>{
+    w.phase+=w.speed;bgCtx.beginPath();
+    bgCtx.strokeStyle=`hsla(${w.hue},80%,70%,${w.alpha})`;bgCtx.lineWidth=1;
+    for(let x=0;x<=W;x+=3){const y=w.y+Math.sin(x*w.freq+w.phase)*w.amp;x===0?bgCtx.moveTo(x,y):bgCtx.lineTo(x,y);}
+    bgCtx.stroke();
+  });
+  bgOrbs.forEach(o=>{
+    o.angle+=o.speed;bgCtx.save();bgCtx.translate(o.cx,o.cy);bgCtx.rotate(o.tilt);
+    bgCtx.beginPath();bgCtx.ellipse(0,0,o.rx,o.ry,0,0,Math.PI*2);
+    bgCtx.strokeStyle=`hsla(${o.hue},90%,75%,${o.alpha})`;bgCtx.lineWidth=0.8;bgCtx.stroke();
+    const dx=Math.cos(o.angle)*o.rx,dy=Math.sin(o.angle)*o.ry;
+    bgCtx.beginPath();bgCtx.arc(dx,dy,2.2,0,Math.PI*2);
+    bgCtx.fillStyle=`hsla(${o.hue},100%,85%,${o.alpha*5})`;bgCtx.fill();bgCtx.restore();
+  });
+  bgParticles.forEach(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.phase+=0.018;
+    if(p.x<0)p.x=W;if(p.x>W)p.x=0;if(p.y<0)p.y=H;if(p.y>H)p.y=0;
+    const a=p.alpha*(0.55+0.45*Math.sin(p.phase));
+    bgCtx.beginPath();bgCtx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    bgCtx.fillStyle=`hsla(${p.hue},90%,80%,${a})`;bgCtx.fill();
+  });
+}
+
+/* ══════════════════════════════════
+   STRINGS
+══════════════════════════════════ */
+const N_STRINGS=8,SEGS=28,DAMPING=0.87,INTERACT_R=40;
+const STR_COLORS=['#7b2fff','#4a4aff','#4a90d9','#2bae8e','#8bc34a','#e8c84a','#e8783a','#d94040'];
+let strings=[];
+
+function makeString(i){
+  const x0=W*0.05+(i/(N_STRINGS-1))*(W*0.90);
+  const restLen=(H*0.90)/SEGS;
+  const nodes=[];
+  for(let j=0;j<=SEGS;j++){
+    const y=H*0.04+(j/SEGS)*(H*0.90);
+    nodes.push({x:x0,y,px:x0,py:y,pinned:j===0||j===SEGS});
+  }
+  return{nodes,color:STR_COLORS[i%8],glow:0,restLen,touched:false,prevMaxDisp:0};
+}
+function rebuildStrings(){strings=[];for(let i=0;i<N_STRINGS;i++)strings.push(makeString(i));}
+
+function stepStrings(){
+  strings.forEach((s,si)=>{
+    s.touched=false;
+    let maxDisp=0;
+    const restX=W*0.05+(si/(N_STRINGS-1))*(W*0.90);
+    s.nodes.forEach(n=>{
+      if(n.pinned)return;
+      const vx=(n.x-n.px)*DAMPING,vy=(n.y-n.py)*DAMPING;
+      n.px=n.x;n.py=n.y;n.x+=vx;n.y+=vy+0.07;
+      maxDisp=Math.max(maxDisp,Math.abs(n.x-restX));
+    });
+    if(s.prevMaxDisp>18&&maxDisp<s.prevMaxDisp*0.82&&!s.touched) pluckString(si,s.prevMaxDisp*0.6);
+    s.prevMaxDisp=maxDisp;
+    for(let it=0;it<5;it++){
+      for(let j=0;j<SEGS;j++){
+        const a=s.nodes[j],b=s.nodes[j+1];
+        const dx=b.x-a.x,dy=b.y-a.y;
+        const dist=Math.sqrt(dx*dx+dy*dy)||0.001;
+        const diff=(dist-s.restLen)/dist*0.5;
+        if(!a.pinned){a.x+=dx*diff;a.y+=dy*diff;}
+        if(!b.pinned){b.x-=dx*diff;b.y-=dy*diff;}
+      }
+    }
+    s.glow*=0.91;
+  });
+}
+
+/* ══════════════════════════════════
+   HAND DATA
+══════════════════════════════════ */
+const HAND_CONNECTIONS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17],[0,9]];
+const TIP_IDS=[4,8,12,16,20],MID_IDS=[3,7,11,15,19];
+const FINGER_COLORS=['#e8c84a','#7b2fff','#2bae8e','#e8783a','#4a90d9'];
+const HAND_TINTS=[[123,47,255],[74,144,217],[43,174,142],[232,120,58]];
+let handsData=[];
+const perHandPrevPts=new Map();
+
+function lm(lms,i){return{x:(1-lms[i].x)*W,y:lms[i].y*H,z:lms[i].z};}
+
+function buildArm(lms){
+  const wrist=lm(lms,0);
+  const bases=[5,9,13,17].map(i=>lm(lms,i));
+  const pcx=bases.reduce((s,p)=>s+p.x,0)/4,pcy=bases.reduce((s,p)=>s+p.y,0)/4;
+  const dx=wrist.x-pcx,dy=wrist.y-pcy;
+  const len=Math.sqrt(dx*dx+dy*dy)||1;
+  const ux=dx/len,uy=dy/len,seg=len*1.6;
+  return[wrist,{x:wrist.x+ux*seg,y:wrist.y+uy*seg},{x:wrist.x+ux*seg*2.2,y:wrist.y+uy*seg*2.2},{x:wrist.x+ux*seg*3.5,y:wrist.y+uy*seg*3.5}];
+}
+
+function getContactPts(lms){
+  const pts=[];
+  TIP_IDS.forEach(id=>pts.push(lm(lms,id)));
+  MID_IDS.forEach(id=>pts.push(lm(lms,id)));
+  [1,5,9,13,17].forEach(id=>pts.push(lm(lms,id)));
+  pts.push(lm(lms,0));
+  buildArm(lms).slice(1).forEach(p=>pts.push({x:p.x,y:p.y,z:0}));
+  return pts;
+}
+
+function applyHandsToStrings(){
+  if(!handsData.length){perHandPrevPts.clear();return;}
+  const activeIds=new Set(handsData.map((_,i)=>i));
+  for(const k of perHandPrevPts.keys()) if(!activeIds.has(k)) perHandPrevPts.delete(k);
+  handsData.forEach((lms,hi)=>{
+    const pts=getContactPts(lms);
+    const prev=perHandPrevPts.get(hi)||pts.map(p=>({...p}));
+    pts.forEach((pt,pi)=>{
+      const pv=prev[pi]||pt;
+      const dvx=pt.x-pv.x,dvy=pt.y-pv.y,speed=Math.sqrt(dvx*dvx+dvy*dvy);
+      strings.forEach(s=>{
+        s.nodes.forEach(n=>{
+          if(n.pinned)return;
+          const dx=n.x-pt.x,dy=n.y-pt.y,dist=Math.sqrt(dx*dx+dy*dy);
+          if(dist<INTERACT_R){
+            const force=Math.pow(1-dist/INTERACT_R,1.3);
+            const nx=dx/(dist||1),ny=dy/(dist||1);
+            n.x+=dvx*0.65*force;n.y+=dvy*0.65*force;
+            n.x+=nx*force*2.5;n.y+=ny*force*2.5;
+            if(speed>4){n.x+=nx*speed*0.3;n.y+=dvy*0.22;}
+            s.glow=Math.min(1,s.glow+0.28*force);s.touched=true;
+          }
+        });
+      });
+    });
+    perHandPrevPts.set(hi,pts.map(p=>({...p})));
+  });
+}
+
+function lerp(a,b,t){return a+(b-a)*Math.min(1,Math.max(0,t));}
+
+function drawHands(){
+  handsData.forEach((lms,hi)=>{
+    const[tr,tg,tb]=HAND_TINTS[hi%HAND_TINTS.length];
+    const pts=Array.from({length:21},(_,i)=>lm(lms,i));
+    const arm=buildArm(lms);
+    // arm
+    for(let i=0;i<arm.length-1;i++){
+      const a=arm[i],b=arm[i+1],t=i/(arm.length-1);
+      const width=lerp(14,4,t),alpha=lerp(0.55,0.0,t);
+      ctx.save();
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+      ctx.strokeStyle=`rgba(${tr},${tg},${tb},${alpha*0.10})`;ctx.lineWidth=width+8;
+      ctx.shadowColor=`rgb(${tr},${tg},${tb})`;ctx.shadowBlur=22;ctx.lineCap='round';ctx.stroke();
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+      ctx.strokeStyle=`rgba(${tr},${tg},${tb},${alpha*0.7})`;ctx.lineWidth=width;ctx.shadowBlur=10;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+      ctx.strokeStyle=`rgba(200,180,255,${alpha*0.35})`;ctx.lineWidth=width*0.28;ctx.shadowBlur=0;ctx.stroke();
+      ctx.restore();
+    }
+    ctx.save();ctx.beginPath();ctx.arc(arm[2].x,arm[2].y,5,0,Math.PI*2);
+    ctx.fillStyle=`rgba(${tr},${tg},${tb},0.35)`;ctx.shadowColor=`rgb(${tr},${tg},${tb})`;ctx.shadowBlur=14;ctx.fill();ctx.restore();
+    // palm
+    const palmPts=[0,5,9,13,17].map(i=>pts[i]);
+    ctx.save();ctx.beginPath();palmPts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));ctx.closePath();
+    ctx.fillStyle=`rgba(${tr},${tg},${tb},0.07)`;ctx.strokeStyle=`rgba(${tr},${tg},${tb},0.25)`;ctx.lineWidth=1;ctx.fill();ctx.stroke();ctx.restore();
+    // connections
+    HAND_CONNECTIONS.forEach(([a,b])=>{
+      const pa=pts[a],pb=pts[b];
+      let fi=a<=4||b<=4?0:(a>=5&&a<=8)||(b>=5&&b<=8)?1:(a>=9&&a<=12)||(b>=9&&b<=12)?2:(a>=13&&a<=16)||(b>=13&&b<=16)?3:4;
+      const col=FINGER_COLORS[fi];
+      ctx.save();
+      ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);
+      ctx.strokeStyle=col;ctx.lineWidth=8;ctx.globalAlpha=0.07;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.lineCap='round';ctx.stroke();
+      ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);
+      ctx.strokeStyle=col;ctx.lineWidth=2.2;ctx.globalAlpha=0.82;ctx.shadowColor=col;ctx.shadowBlur=8;ctx.stroke();
+      ctx.restore();
+    });
+    // joints
+    pts.forEach((p,li)=>{
+      const fi=li<=4?0:li<=8?1:li<=12?2:li<=16?3:4;
+      const isTip=TIP_IDS.includes(li),isMid=MID_IDS.includes(li);
+      const col=FINGER_COLORS[fi],r=isTip?6.5:li===0?5.5:isMid?4:3;
+      ctx.save();
+      ctx.beginPath();ctx.arc(p.x,p.y,r*2.8,0,Math.PI*2);
+      ctx.fillStyle=col;ctx.globalAlpha=0.09;ctx.shadowColor=col;ctx.shadowBlur=18;ctx.fill();
+      ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
+      ctx.fillStyle=col;ctx.globalAlpha=isTip?0.96:0.72;ctx.shadowColor=col;ctx.shadowBlur=isTip?16:7;ctx.fill();
+      if(isTip){ctx.beginPath();ctx.arc(p.x,p.y,2.8,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,0.92)';ctx.globalAlpha=0.9;ctx.shadowBlur=0;ctx.fill();}
+      if(li===0){ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.strokeStyle=`rgba(${tr},${tg},${tb},0.6)`;ctx.lineWidth=1.5;ctx.globalAlpha=0.7;ctx.stroke();}
+      ctx.restore();
+    });
+    const tipPts=TIP_IDS.map(id=>pts[id]);
+    ctx.save();ctx.beginPath();tipPts.forEach((tp,i)=>i===0?ctx.moveTo(tp.x,tp.y):ctx.lineTo(tp.x,tp.y));
+    ctx.strokeStyle='rgba(255,255,255,0.06)';ctx.lineWidth=1;ctx.stroke();ctx.restore();
+    ctx.save();ctx.font='bold 9px Space Mono,monospace';ctx.fillStyle=`rgba(${tr},${tg},${tb},0.5)`;
+    ctx.fillText(`H${hi+1}`,pts[0].x+10,pts[0].y+5);ctx.restore();
+  });
+}
+
+function drawStrings(){
+  strings.forEach(s=>{
+    const n=s.nodes;
+    if(s.glow>0.04){
+      ctx.save();ctx.beginPath();ctx.moveTo(n[0].x,n[0].y);
+      for(let i=1;i<n.length-1;i++){const mx=(n[i].x+n[i+1].x)*.5,my=(n[i].y+n[i+1].y)*.5;ctx.quadraticCurveTo(n[i].x,n[i].y,mx,my);}
+      ctx.lineTo(n[n.length-1].x,n[n.length-1].y);
+      ctx.strokeStyle=s.color;ctx.lineWidth=3+s.glow*14;ctx.globalAlpha=s.glow*0.14;ctx.shadowColor=s.color;ctx.shadowBlur=30+s.glow*40;ctx.stroke();ctx.restore();
+    }
+    ctx.save();ctx.beginPath();ctx.moveTo(n[0].x,n[0].y);
+    for(let i=1;i<n.length-1;i++){const mx=(n[i].x+n[i+1].x)*.5,my=(n[i].y+n[i+1].y)*.5;ctx.quadraticCurveTo(n[i].x,n[i].y,mx,my);}
+    ctx.lineTo(n[n.length-1].x,n[n.length-1].y);
+    ctx.strokeStyle=s.color;ctx.lineWidth=1.6+s.glow*2.5;ctx.globalAlpha=0.5+s.glow*0.5;ctx.shadowColor=s.color;ctx.shadowBlur=4+s.glow*18;ctx.lineJoin='round';ctx.stroke();
+    [n[0],n[n.length-1]].forEach(pt=>{ctx.beginPath();ctx.arc(pt.x,pt.y,3.5+s.glow*2,0,Math.PI*2);ctx.fillStyle=s.color;ctx.globalAlpha=0.7;ctx.fill();});
+    ctx.restore();
+  });
+}
+
+let particles=[];
+function spawnBurst(x,y,color,n=5){
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,sp=1.5+Math.random()*3;particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:1.5+Math.random()*2,life:1,color});}
+}
+function stepParticles(){
+  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=0.07;p.vx*=0.93;p.vy*=0.93;p.life-=0.024;if(p.life<=0)particles.splice(i,1);}
+}
+function drawParticles(){
+  particles.forEach(p=>{ctx.save();ctx.globalAlpha=p.life*0.8;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;ctx.beginPath();ctx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2);ctx.fill();ctx.restore();});
+}
+
+let lastT=0,frameCount=0,fpsTimer=0;
+function mainLoop(ts){
+  requestAnimationFrame(mainLoop);
+  const dt=ts-lastT;lastT=ts;frameCount++;fpsTimer+=dt;
+  if(fpsTimer>600){fpsBadge.textContent=Math.round(frameCount/(fpsTimer/1000))+' fps';frameCount=0;fpsTimer=0;}
+  drawBg();
+  ctx.fillStyle='rgba(6,6,15,0.82)';ctx.fillRect(0,0,W,H);
+  strings.forEach((s,si)=>{if(s.touched&&s.glow>0.45){const mid=s.nodes[Math.floor(SEGS/2)];if(Math.random()<0.28)spawnBurst(mid.x,mid.y,s.color,4);}});
+  applyHandsToStrings();stepStrings();stepParticles();drawStrings();drawHands();drawParticles();
+  handsBadge.textContent=handsData.length+(handsData.length===1?' hand':' hands');
+}
+
+function startHandTracking(){
+  const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${f}`});
+  hands.setOptions({maxNumHands:4,modelComplexity:1,minDetectionConfidence:0.62,minTrackingConfidence:0.52});
+  hands.onResults(r=>{ handsData=r.multiHandLandmarks||[]; });
+  if(typeof Camera!=='undefined'){
+    const cam=new Camera(video,{onFrame:async()=>{await hands.send({image:video});},width:640,height:480});
+    cam.start().catch(()=>fallbackSend(hands));
+  } else { fallbackSend(hands); }
+}
+function fallbackSend(hands){function send(){if(video.readyState>=2)hands.send({image:video});requestAnimationFrame(send);}send();}
+</script>
+</body>
+</html>
